@@ -1,6 +1,6 @@
 {
   "schema": "novel-prequel-state",
-  "last_updated": "2026-08-20T02:41:12",
+  "last_updated": "2026-11-26T17:28:00",
   "machine_state": "IDLE",
   "chapter": {
     "last_chapter": 1,
@@ -50,9 +50,9 @@
       }
     },
     "known_info": [
-      "屋内来人的布包内层没有铜顶针、染坊收据和结回的钱。",
-      "张洞从院门的半尺缝看见一只沾着蓝色染料的手，手里夹着盖红印的收据并攥着几枚钱。",
-      "张洞当日晚船的学徒空位已补给别人。"
+      "屋内来人在昏暗正屋保持同一姿势枯坐一个多时辰，其布包停留在清晨未带铜顶针的空状态，且不认得半天前刚拿的顶针。",
+      "院门外拍门之人亮出沾有蓝色染料的手指、盖鲜红印泥的裕兴染坊收据与几枚铜钱，并声称顶针在包内。",
+      "张洞当日前往大汉市的晚船学徒空位已因退帖补给了陈家小子。"
     ],
     "body": {
       "状态": "普通少年，尚未接触灵异",
@@ -63,16 +63,16 @@
   "characters": {
     "active": {
       "张洞父亲": {
-        "status": "在双桥镇生活",
-        "note": "识字，会记零账和辨木料；其过去与张家旧守位的关系尚未在正文确认。"
+        "status": "在双桥镇张家正屋门口阻拦屋内来人",
+        "note": "下午开门认下冒牌者进院；入夜后挡在正屋门槛前，被屋内来人贴住后背。"
       },
       "张洞母亲": {
-        "status": "在双桥镇生活",
-        "note": "靠针线和家务维持家庭；她有自己的生计、判断与去留权。"
+        "status": "在张家院门外拍门",
+        "note": "靠针线和家务维持家庭；掌灯后从裕兴染坊结账归来，被堵在自家院门外。"
       },
       "张家叔公": {
-        "status": "在双桥镇生活",
-        "note": "知道部分家族旧规，但不是全知导师；正文开始前不预结算其罪责。"
+        "status": "在张家院内持竹竿戒备",
+        "note": "知晓门户旧忌讳但并非全知导师；警告家人不可轻率应声认人。"
       }
     },
     "pending": {
@@ -123,7 +123,7 @@
     "reveal_layer": 0,
     "confirmed": [],
     "hypotheses": [
-      "屋内来人的布包可能停留在张母清晨的旧状态。"
+      "屋内来人似乎只停留在张母清晨第一次出门前的状态，不知道其后折返拿顶针与染坊结账的经历。"
     ],
     "gold_known": false,
     "post_office_status": "不存在线索",
@@ -137,7 +137,7 @@
     {
       "chapter": 1,
       "type": "安全区崩坏",
-      "content": "家门内外出现相互冲突的来人，张洞既未开门也未封门，只能以顶针核验。"
+      "content": "院门外真母亲亮出染蓝手指与红印收据拍门询问，屋内冒牌者无声起身贴住父亲后背要求栓死院门，两个母亲隔门对峙。"
     }
   ],
   "chapter_summaries": {
@@ -145,7 +145,7 @@
     "summaries": {
       "1": {
         "title": "母亲又回来了",
-        "core": "张洞错失晚船返家后，发现屋内来人的布包缺少顶针、收据和钱；门外又出现带收据与钱的来人，他用榫样卡住门楔，并要求递入顶针核验。",
+        "core": "张洞木样验过却被下午归来的‘母亲’当面退掉荐帖、错失晚船；摸黑返家后发现屋里的人枯坐不动且布包为空、不识顶针，紧接着院门外出现持染坊红印收据拍门的真母亲，屋内人起身贴在父亲背后隔门对峙。",
         "irreversible_changes": [
           "protagonist_known_info_add",
           "world_hypotheses_add"
@@ -155,21 +155,21 @@
   },
   "formal_review_bindings": {
     "1": {
-      "draft_sha256": "19b2396240ffe994fcb67ac2a88e748376d20c6e90978d0a290809a3c0d5f7ba",
-      "reader_verdict": "PASS",
-      "mechanism_verdict": "PASS",
-      "taste_contract_sha256": "f4e12e45e3371c9a7712032b4a7366e3a937176cfb8ead216dab8ca2c6e2e31c",
-      "reviewed_at": "2026-08-20T02:41:12"
+      "draft_sha256": "320f69b96b18e71447c96f55f6ef42ea201bc96d0da9e01a9380a5a6d46f5efd",
+      "reader_verdict": "DISABLED",
+      "mechanism_verdict": "DISABLED",
+      "taste_contract_sha256": "84418c7518ae85352f5820249853a3d87f91446f24e7fd7a75aec13671a5f1bc",
+      "reviewed_at": "2026-11-26T17:28:00"
     }
   },
   "last_review": {
     "chapter": 1,
-    "grade": "B",
+    "grade": "A",
     "verdict": "PASS",
-    "timestamp": "2026-08-20T02:41:12",
-    "draft_sha256": "19b2396240ffe994fcb67ac2a88e748376d20c6e90978d0a290809a3c0d5f7ba",
-    "reader_verdict": "PASS",
-    "mechanism_verdict": "PASS",
-    "taste_contract_sha256": "f4e12e45e3371c9a7712032b4a7366e3a937176cfb8ead216dab8ca2c6e2e31c"
+    "timestamp": "2026-11-26T17:28:00",
+    "draft_sha256": "320f69b96b18e71447c96f55f6ef42ea201bc96d0da9e01a9380a5a6d46f5efd",
+    "reader_verdict": "DISABLED",
+    "mechanism_verdict": "DISABLED",
+    "taste_contract_sha256": "84418c7518ae85352f5820249853a3d87f91446f24e7fd7a75aec13671a5f1bc"
   }
 }
