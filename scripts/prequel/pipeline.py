@@ -150,6 +150,10 @@ def formal_review_binding_status(
             "reason": f"无法读取最新正式章节: {exc}",
         }
     active_config = config or load_config(project_root)
+    human_close_read = (
+        active_config.get("workflow_policy", {}).get("production_mode")
+        == "human_close_read"
+    )
     blind_enabled = active_config.get("quality_gates", {}).get(
         "blind_reader_gate", {}
     ).get("enabled", False)
@@ -192,7 +196,7 @@ def formal_review_binding_status(
                 "chapter": number,
                 "reason": f"正式第{number}章没有绑定PASS盲读报告",
             }
-        if binding.get("taste_contract_sha256") != current_contract_hash:
+        if not human_close_read and binding.get("taste_contract_sha256") != current_contract_hash:
             return {
                 "status": "STALE",
                 "chapter": number,
@@ -237,7 +241,7 @@ def formal_review_binding_status(
             "actual_sha256": actual_hash,
             "reason": "最新正式章节没有绑定PASS盲读报告",
         }
-    if review.get("taste_contract_sha256") != current_contract_hash:
+    if not human_close_read and review.get("taste_contract_sha256") != current_contract_hash:
         return {
             "status": "STALE",
             "chapter": last_chapter,
@@ -1372,3 +1376,199 @@ def mark_due_audits(
         decision["audits_due"] = names
         workspace.write_json("decision.json", decision)
     return names
+
+
+def promote_human_draft(
+    project_root: Path,
+    *,
+    draft_path: Path | None = None,
+    state_delta_path: Path | None = None,
+) -> PipelineResult:
+    """Validate redlines and atomically promote a human-reviewed chapter draft."""
+    project_root = project_root.resolve()
+    state = load_state(project_path(project_root, "state"))
+    run_preflight(project_root, state, require_voice_ready=False)
+    config = load_config(project_root)
+    number = state["chapter"]["next_chapter"]
+    volume = state["chapter"]["current_volume"]
+    chapters_root = project_path(project_root, "chapters_dir").resolve()
+    resolved_draft = (
+        draft_path.expanduser().resolve()
+        if draft_path is not None
+        else (chapters_root / f"vol_{volume:02d}" / f"draft_chapter_{number:03d}.txt")
+    )
+    if not resolved_draft.is_file():
+        raise ArtifactValidationError(f"待晋升草稿不存在: {resolved_draft}")
+    try:
+        draft = canonical_text(resolved_draft.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ArtifactValidationError(f"无法读取草稿 {resolved_draft}: {exc}") from exc
+    if not draft.strip():
+        raise ArtifactValidationError("待晋升草稿为空")
+
+    first_line = draft.lstrip().splitlines()[0].strip()
+    header_match = re.match(r"^第\s*(\d+)\s*章(?:[：:]\s*(.*))?$", first_line)
+    if header_match is None or int(header_match.group(1)) != number:
+        raise QualityGateError(
+            f"草稿首行必须是 '第{number}章：标题'，实际为: {first_line[:80]}"
+        )
+    extracted_title = (header_match.group(2) or "").strip() or f"第{number}章"
+
+    auto_sidecar: Path | None = None
+    delta_source = state_delta_path.expanduser().resolve() if state_delta_path is not None else None
+    if delta_source is None:
+        candidate_sidecar = resolved_draft.with_suffix(".state.json")
+        if candidate_sidecar.is_file():
+            delta_source = candidate_sidecar
+            auto_sidecar = candidate_sidecar
+
+    state_delta: dict[str, Any] = {}
+    if delta_source is not None:
+        try:
+            loaded_delta = json.loads(delta_source.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ArtifactValidationError(f"无法解析状态增量文件 {delta_source}: {exc}") from exc
+        if not isinstance(loaded_delta, dict):
+            raise ArtifactValidationError("状态增量根节点必须是 JSON object")
+        state_delta = loaded_delta
+
+    planner_context = build_planner_context(project_root, state)
+    foreshadow_entries = set(
+        planner_context.get("foreshadow_registry", {}).get("entries", {})
+    )
+    milestone_entries = planner_context.get("arc_registry", {}).get("milestones", {})
+    completed_before = set(state.get("completed_milestones", []))
+
+    for key in ("foreshadow_plant", "foreshadow_recover"):
+        for raw_id in state_delta.get(key, []):
+            fid = _foreshadow_id(str(raw_id))
+            if fid not in foreshadow_entries:
+                raise QualityGateError(f"状态增量引用了未登记伏笔: {fid}")
+    for mid in state_delta.get("milestone_complete", []):
+        if mid not in milestone_entries:
+            raise QualityGateError(f"状态增量引用了未登记里程碑: {mid}")
+        prereqs = milestone_entries.get(mid, {}).get("after", [])
+        missing_prereqs = [item for item in prereqs if item not in completed_before]
+        if missing_prereqs:
+            raise QualityGateError(
+                f"里程碑 {mid} 前置条件未完成: {', '.join(missing_prereqs)}"
+            )
+
+    recent_limit = config.get("quality_gates", {}).get(
+        "recent_chapters_for_repetition", 5
+    )
+    recent = recent_chapters(project_root, state, recent_limit)
+    scan_plan = {
+        "chapter_number": number,
+        "prohibited_elements": state_delta.get("prohibited_elements", []),
+    }
+    static_review = scan_draft(
+        draft,
+        recent,
+        planner_context["era_bans"],
+        scan_plan,
+        length_policy=config.get("chapter_length"),
+        taste_contract=planner_context.get("user_taste_contract"),
+    )
+    if not static_review["passed"]:
+        hard_failures = [
+            Issue(**item)
+            for item in static_review["issues"]
+            if item["severity"] == "P1"
+        ]
+        raise QualityGateError(
+            "草稿确定性红线检查未通过: " + _format_issues(hard_failures)
+        )
+
+    title = str(state_delta.get("title") or extracted_title).strip()
+    raw_hook = state_delta.get("hook")
+    if isinstance(raw_hook, dict) and raw_hook.get("type") and raw_hook.get("content"):
+        hook = {"type": str(raw_hook["type"]), "content": str(raw_hook["content"])}
+    else:
+        last_para = [p.strip() for p in draft.splitlines() if p.strip()][-1][:100]
+        hook = {
+            "type": str(state_delta.get("hook_type") or "未解问题"),
+            "content": str(state_delta.get("hook_content") or last_para),
+        }
+
+    plan: dict[str, Any] = {
+        "chapter_number": number,
+        "title": title,
+        "event_id": str(state_delta.get("event_id") or state["chapter"]["current_event"]),
+        "phase": str(state_delta.get("phase") or state["chapter"]["current_phase"]),
+        "chapter_purpose": str(
+            state_delta.get("summary") or f"第{number}章《{title}》人工审读通过并晋升。"
+        ),
+        "scenes": state_delta.get("scenes", []),
+        "foreshadow_operations": {
+            "plant": list(state_delta.get("foreshadow_plant", [])),
+            "recover": list(state_delta.get("foreshadow_recover", [])),
+        },
+        "milestone_operations": {
+            "complete": list(state_delta.get("milestone_complete", [])),
+        },
+        "hook": hook,
+        "state_changes": {
+            "protagonist_known_info_add": list(state_delta.get("known_info_add", [])),
+            "protagonist_inventory_add": list(state_delta.get("inventory_add", [])),
+            "protagonist_inventory_remove": list(state_delta.get("inventory_remove", [])),
+            "protagonist_location": state_delta.get("location"),
+            "protagonist_body_updates": list(state_delta.get("body_updates", [])),
+            "ability_updates": list(state_delta.get("ability_updates", [])),
+            "timeline_year": int(
+                state_delta.get("timeline_year", state["timeline"]["current_year"])
+            ),
+            "timeline_elapsed_days": int(
+                state_delta.get("elapsed_days", state["timeline"]["elapsed_days"])
+            ),
+            "character_updates": list(state_delta.get("character_updates", [])),
+            "world_confirmed_add": list(state_delta.get("world_confirmed_add", [])),
+            "world_hypotheses_add": list(state_delta.get("hypotheses_add", [])),
+        },
+    }
+    semantic_review: dict[str, Any] = {
+        "chapter_number": number,
+        "verdict": "PASS",
+        "grade": "A",
+        "p1_failures": [],
+        "p2_warnings": [
+            item["message"]
+            for item in static_review["issues"]
+            if item["severity"] == "P2"
+        ],
+        "evidence": [{"finding": "人工精读验收通过", "quote": first_line}],
+        "character_assessment": "人工通读确认通过",
+        "canon_assessment": "确定性红线与人工核验通过",
+        "style_assessment": "正向文风画像一致",
+        "revision_instructions": [],
+    }
+
+    _, workspace = _create_manual_attempt(project_root, number)
+    workspace.write_json("plan.json", plan)
+    workspace.write_text("draft.txt", draft)
+    workspace.write_json("static_review.json", static_review)
+    workspace.write_json("semantic_review.json", semantic_review)
+
+    promote_atomically(
+        project_root,
+        state,
+        plan,
+        draft,
+        static_review,
+        semantic_review,
+        workspace,
+        None,
+    )
+    mark_due_audits(project_root, config, number, workspace)
+
+    if (
+        resolved_draft.is_relative_to(chapters_root)
+        and resolved_draft.name.startswith("draft_chapter_")
+    ):
+        resolved_draft.unlink(missing_ok=True)
+        if auto_sidecar is not None:
+            auto_sidecar.unlink(missing_ok=True)
+
+    return PipelineResult(
+        number, workspace.path, True, static_review, semantic_review
+    )

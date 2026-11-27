@@ -2,25 +2,19 @@
 
 ## 目的
 
-判断项目是否可以进入下一项创作任务。此工作流不调用模型、不生成正文、不修改任何正式文件。
+快速判断当前故事包是否可以安全进入下一章起草或草稿晋升。本工作流只读取，不生成正文、不修改任何正式文件。
 
 ## 步骤
 
-1. 阅读根目录 `WORKFLOW.md` 和 `init.md`。
-2. 解析默认或用户指定的 `creative-project/1` 清单，读取其 `state`，确认机器状态、上一章和下一章编号。
-3. 确认清单 `chapters_dir` 中的正式章节从第1章连续到 `last_chapter`。
-4. 确认当前事件大纲、正典登记、伏笔登记、里程碑登记和用户偏好合同存在。
-5. 读取清单 `reference_voice_profile`。`CALIBRATING` 只说明文风尚未经用户选定，不阻止按 `next-chapter.md` 写一章给人读的草稿。
-6. 核对最新正式章节哈希和用户偏好合同哈希是否仍与 `formal_review_bindings` 一致。盲读门禁关闭时，不因为缺少 `PASS` 盲读而阻断草稿。
-7. 检查是否存在未完成运行；只允许复用输入指纹仍一致的工件。
+1. 运行 `python3 scripts/orchestrator.py status` 与 `python3 scripts/orchestrator.py preflight`（无 Python 环境时，手工读取根目录 `project.json`、`novel/state/current.json` 与 `novel/chapters/`）。
+2. 核对 `chapters_dir` 中的正式章节是否从第 1 章连续到 `last_chapter`，且正式章节正文未被意外损坏（与记录的 `draft_sha256` 一致）。
+3. 确认 `canon_registry.json`、`arc_registry.json`、`foreshadow_registry.json`、`spine.md`、`reference_voice_profile.md` 和 `user_taste_contract.json` 存在且可解析。
+4. 检查当前卷目录下是否已有待审读的 `draft_chapter_NNN.txt`。
 
 ## 输出
 
-返回以下三项：
+简明报告以下三项：
 
-- `READY`、`BLOCKED` 或 `WAITING_USER`；
-- 支持结论的文件路径和事实；
-- 不修改正式内容即可执行的下一步。
-
-若正式审核绑定过期，必须返回 `BLOCKED`，不得开始下一章。
-若正向文风画像仍在校准，状态写明 `CALIBRATING`，安全下一步仍是按 `next-chapter.md` 写一稿并交给用户读。不要把未校准画像说成已经稳定。
+- 当前状态（`READY` 或 `BLOCKED`）；
+- 当前进度（已完成到第几章、是否存在待审草稿 `draft_chapter_NNN.txt`、文风画像状态）；
+- 可立即执行的下一步（写下一章草稿、请用户审读现有草稿，或运行 `accept --draft` 晋升）。

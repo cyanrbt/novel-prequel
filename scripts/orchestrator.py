@@ -21,6 +21,7 @@ from scripts.prequel.pipeline import (
     load_config,
     load_voice_profile_status,
     merge_formal_chapters,
+    promote_human_draft,
     run_preflight,
 )
 from scripts.prequel.quality import scan_draft
@@ -72,18 +73,32 @@ def command_status(args) -> int:
     if voice_status is not None:
         print(f"正向文风画像: {voice_status}")
         if voice_status == "CALIBRATING":
-            print("安全下一步: 执行 style-calibration，完成第1章场景盲选")
-    chapter_work = spec.path("work_dir") / f"chapter_{chapter['next_chapter']:03d}"
-    for attempt in sorted(chapter_work.glob("attempt_*"), reverse=True):
-        manifest = attempt / "run_manifest.json"
-        if not manifest.exists():
-            continue
-        runtime = json.loads(manifest.read_text(encoding="utf-8"))
-        print(f"运行: {runtime.get('status')} / {runtime.get('current_stage')}")
-        print(f"有效候选: {runtime.get('valid_candidates', 0)}")
-        if runtime.get("waiting_reason"):
-            print(f"等待原因: {runtime['waiting_reason']}")
-        break
+            print("安全下一步: 按 next-chapter 起草试读，或执行 style-calibration 盲选")
+    volume = chapter.get("current_volume", 1)
+    draft_candidate = (
+        spec.path("chapters_dir")
+        / f"vol_{volume:02d}"
+        / f"draft_chapter_{chapter['next_chapter']:03d}.txt"
+    )
+    if draft_candidate.is_file():
+        rel_draft = draft_candidate.relative_to(PROJECT_ROOT)
+        print(f"待审草稿: {rel_draft}（人读通过后可执行 accept --draft 晋升）")
+    human_close_read = (
+        config.get("workflow_policy", {}).get("production_mode")
+        == "human_close_read"
+    )
+    if not human_close_read:
+        chapter_work = spec.path("work_dir") / f"chapter_{chapter['next_chapter']:03d}"
+        for attempt in sorted(chapter_work.glob("attempt_*"), reverse=True):
+            manifest = attempt / "run_manifest.json"
+            if not manifest.exists():
+                continue
+            runtime = json.loads(manifest.read_text(encoding="utf-8"))
+            print(f"运行: {runtime.get('status')} / {runtime.get('current_stage')}")
+            print(f"有效候选: {runtime.get('valid_candidates', 0)}")
+            if runtime.get("waiting_reason"):
+                print(f"等待原因: {runtime['waiting_reason']}")
+            break
     return 0
 
 
@@ -189,6 +204,16 @@ def command_merge(args) -> int:
 
 
 def command_accept(args) -> int:
+    if args.draft is not None:
+        draft_path = None if args.draft is True else Path(args.draft)
+        result = promote_human_draft(
+            PROJECT_ROOT,
+            draft_path=draft_path,
+            state_delta_path=args.state_delta,
+        )
+        print(f"[OK] 已校验红线并原子晋升正式第{result.chapter_number}章")
+        print(f"归档记录: {result.workspace}")
+        return 0
     result = accept_dry_run(
         PROJECT_ROOT, attempt=args.attempt, candidate=args.candidate
     )
@@ -270,7 +295,19 @@ def build_parser() -> argparse.ArgumentParser:
     merge = sub.add_parser("merge", help="从已校验的正式章节生成合订本")
     merge.set_defaults(handler=command_merge)
 
-    accept = sub.add_parser("accept", help="重新校验并提升已通过的dry-run")
+    accept = sub.add_parser("accept", help="重新校验并提升已通过的草稿或工作区尝试")
+    accept.add_argument(
+        "--draft",
+        nargs="?",
+        const=True,
+        default=None,
+        help="直接校验红线并晋升人读草稿（默认当前卷 draft_chapter_NNN.txt，或指定路径）",
+    )
+    accept.add_argument(
+        "--state-delta",
+        type=Path,
+        help="配合 --draft 使用的可选轻量状态增量 JSON 路径",
+    )
     accept.add_argument("--attempt", type=int, help="指定尝试序号；默认选择最新PASS")
     accept.add_argument("--candidate", type=_positive_int, help="人工选择工作区中已通过硬门禁的候选")
     accept.set_defaults(handler=command_accept)

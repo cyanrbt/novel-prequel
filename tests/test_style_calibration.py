@@ -51,13 +51,13 @@ class StyleCalibrationTests(unittest.TestCase):
         }
         return comparison, candidates
 
-    def test_positive_profile_is_explicitly_pending_user_calibration(self):
+    def test_positive_profile_has_valid_calibration_status(self):
         profile = (ROOT / "novel/style/reference_voice_profile.md").read_text(
             encoding="utf-8"
         )
         self.assertIn("schema: novel-reference-voice-profile", profile)
-        self.assertIn("calibration_status: CALIBRATING", profile)
-        self.assertIn("至少完成一轮三候选盲选", profile)
+        self.assertRegex(profile, r"(?m)^calibration_status: (?:CALIBRATING|READY)$")
+        self.assertIn("## 八项正向原则", profile)
 
     def test_writer_role_is_compact_and_positive(self):
         writer = (ROOT / "agents/writer.md").read_text(encoding="utf-8")

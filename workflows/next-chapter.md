@@ -1,30 +1,31 @@
 # 下一章工作流
 
-正式正文只在用户读完并明确接受后提升。盲读分数、集成分和状态证据结算不决定这一章能不能留下。
+正式正文只在用户读完草稿并明确认可后晋升。不再运行冗长的多轮评分、盲读打分与逐句引文审计。
 
 ## 前置条件
 
-先执行 [`status-check.md`](status-check.md)。正式章号连续、状态可解析即可写草稿。文风画像仍是 `CALIBRATING` 时，这一稿本身就是给人读的样本，不必先跑三候选盲选。
+先执行 [`status-check.md`](status-check.md)（或运行 `python3 scripts/orchestrator.py status`），确认正式章号连续、`current.json` 状态可正常解析即可动笔。
 
-## 步骤
+## 四步闭环
 
 1. **五句规划**
-   - 读取 `novel/plots/spine.md`、当前状态和上一章正文。
-   - 不读取已停用的 16 章执行卡，不把事件卡里的场面当成必经分镜。
-   - 只写五句：张洞这章要什么；他误会了什么；谁在按自己的理由行动；什么结果不许出现；章末读者必须惦记哪个活人。
-2. **一稿**
-   - 按 `agents/writer.md` 和 `novel/style/reference_voice_profile.md` 写一章。
-   - 不生成第二候选，不按审查字段补证据句。
-   - 草稿写入 `novel/chapters/vol_01/draft_chapter_NNN.txt`。这个文件名不会被当成正式章节。
-3. **人读**
-   - 停下来，请用户按正文顺序说哪里出戏、哪里不可信、哪里舍不得放下。
-   - 用户没读之前，不改正式状态，不运行 `accept`。
-4. **一改**
-   - 只按用户指出的问题改这一稿。
-   - 连续两章若只剩下“再核对一条证据”，换这一章的压力来源，不新写门禁，也不废弃 1911 年这条连续性。
+   - 读取 [`novel/plots/spine.md`](../novel/plots/spine.md)、[`novel/state/current.json`](../novel/state/current.json) 和上一章正式正文。
+   - 按 [`agents/planner.md`](../agents/planner.md) 只列五句话：
+     1. 张洞这章要什么；
+     2. 他误会了什么；
+     3. 谁在按自己的理由行动；
+     4. 什么结果不许出现；
+     5. 章末读者必须惦记哪个活人（或哪处失控危机）。
+2. **一稿成文**
+   - 按 [`agents/writer.md`](../agents/writer.md)、[`novel/style/reference_voice_profile.md`](../novel/style/reference_voice_profile.md) 与 [`novel/style/user_taste_contract.json`](../novel/style/user_taste_contract.json) 直接写出一章流畅、有显性推演与静态惊悚感的正文（目标 3200—5000 字）。
+   - 草稿保存为 `novel/chapters/vol_NN/draft_chapter_NNN.txt`（可选同步准备轻量状态变更文件 `draft_chapter_NNN.state.json`），不直接写入正式章节号。
+3. **人读反馈**
+   - 展示草稿请用户直接通读，按实际阅读体感指出哪里出戏、哪里拖沓、哪里够味。
+   - 用户明确点头之前，不修改 `current.json`，不晋升正式章节。
+4. **定向修订与一键晋升**
+   - 按用户意见精准改好草稿；
+   - 用户确认可入库后，按 [`accept-candidate.md`](accept-candidate.md) 运行 `python3 scripts/orchestrator.py accept --draft`，完成确定性红线检查并原子写入正式章节、元数据与最新状态。
 
-## 仍算硬失败的四件事
+## 硬失败底线
 
-年代或能力越权；叙述者提前给未知身份命名；改写已经晋级的事实；把已作废的旧开篇换名再演一遍。
-
-除此之外，好不好由人读了算。
+年代禁词或未解锁能力越权；上帝视角切镜或叙述者提前宣判终极规则；篡改已晋级章节确立的核心事实；连续两章原地踏步重复同一套门缝扯皮。除此之外，一切以真人阅读的惊悚沉浸感与追读欲为准。

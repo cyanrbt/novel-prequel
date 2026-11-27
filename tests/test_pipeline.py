@@ -12,6 +12,7 @@ from scripts.prequel.pipeline import (
     formal_review_binding_status,
     import_manual_candidate,
     merge_formal_chapters,
+    promote_human_draft,
 )
 from scripts.prequel.reader_review import canonicalize_pacing_diagnostics
 from scripts.prequel.scene_audit import extract_scene_audit_anchors
@@ -466,6 +467,59 @@ class PipelineTests(unittest.TestCase):
 
         self.assertEqual(updated["chapter"]["last_chapter"], 1)
         self.assertEqual(updated["chapter"]["next_chapter"], 2)
+
+    def test_promote_human_draft_and_human_close_read_binding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_project_fixture(Path(tmp))
+            engine_cfg_path = root / "config/engine.json"
+            engine_cfg = json.loads(engine_cfg_path.read_text(encoding="utf-8"))
+            engine_cfg.setdefault("workflow_policy", {})["production_mode"] = "human_close_read"
+            engine_cfg_path.write_text(
+                json.dumps(engine_cfg, ensure_ascii=False), encoding="utf-8"
+            )
+            for fname, key in (
+                ("memory_index.json", "entries"),
+                ("quality_lessons.json", "lessons"),
+                ("creative_debts.json", "debts"),
+            ):
+                (root / "novel/knowledge" / fname).write_text(
+                    json.dumps({key: []}, ensure_ascii=False), encoding="utf-8"
+                )
+            draft_file = root / "novel/chapters/vol_01/draft_chapter_001.txt"
+            draft_file.write_text(valid_draft(), encoding="utf-8")
+            sidecar = root / "novel/chapters/vol_01/draft_chapter_001.state.json"
+            sidecar.write_text(
+                json.dumps(
+                    {
+                        "summary": "纸灰越过家门。",
+                        "known_info_add": ["门内出现异常纸灰"],
+                        "foreshadow_plant": ["F-A01"],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+
+            result = promote_human_draft(root)
+
+            self.assertTrue(result.promoted)
+            self.assertFalse(draft_file.exists())
+            self.assertFalse(sidecar.exists())
+            self.assertTrue((root / "novel/chapters/vol_01/chapter_001.txt").is_file())
+            state = json.loads(
+                (root / "novel/state/current.json").read_text(encoding="utf-8")
+            )
+            self.assertIn("门内出现异常纸灰", state["protagonist"]["known_info"])
+            self.assertIn("F-A01", state["active_foreshadows"])
+            contract_path = root / "novel/style/user_taste_contract.json"
+            contract = json.loads(contract_path.read_text(encoding="utf-8"))
+            contract["version"] = contract["version"] + 1
+            contract_path.write_text(
+                json.dumps(contract, ensure_ascii=False), encoding="utf-8"
+            )
+            self.assertEqual(
+                formal_review_binding_status(root, state)["status"], "VALID"
+            )
 
 
 if __name__ == "__main__":

@@ -103,14 +103,24 @@ class PromptNativeWorkflowTests(unittest.TestCase):
                 "scripts.prequel.pipeline.formal_review_binding_status",
                 return_value={"status": "VALID"},
             ),
+            patch(
+                "scripts.prequel.pipeline.load_voice_profile_status",
+                return_value="CALIBRATING",
+            ),
             self.assertRaisesRegex(QualityGateError, "文风画像仍在校准"),
         ):
             run_preflight(ROOT)
 
     def test_maintenance_preflight_allows_calibrating_voice_profile(self):
-        with patch(
-            "scripts.prequel.pipeline.formal_review_binding_status",
-            return_value={"status": "VALID"},
+        with (
+            patch(
+                "scripts.prequel.pipeline.formal_review_binding_status",
+                return_value={"status": "VALID"},
+            ),
+            patch(
+                "scripts.prequel.pipeline.load_voice_profile_status",
+                return_value="CALIBRATING",
+            ),
         ):
             checks = run_preflight(
                 ROOT,
